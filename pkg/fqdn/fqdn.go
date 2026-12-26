@@ -7,6 +7,8 @@ import (
 	"unicode"
 
 	"golang.org/x/net/idna"
+
+	"github.com/Luzifer/named-blacklist/pkg/helpers"
 )
 
 const (
@@ -17,12 +19,23 @@ const (
 // IsValidEntry checks the domain names against a validation subset in
 // order to find entries not being domains
 func IsValidEntry(input string) bool {
-	if isValidForPlainASCIICheck(input) {
+	if !isValidForPlainASCIICheck(input) {
+		// The character check can reject valid internationalized names.
+		// Apply the IDNA lookup rules to those entries.
+		_, err := idna.Lookup.ToASCII(input)
+		return err == nil
+	}
+
+	lower := strings.ToLower(strings.TrimSpace(input))
+	if !strings.HasPrefix(lower, "xn--") && !strings.Contains(lower, ".xn--") {
 		return true
 	}
 
-	// Normalize using IDNA and check if it's valid afterwards
-	_, err := idna.Lookup.ToASCII(input)
+	// A label beginning with xn-- can pass the character check even when its
+	// encoded contents are invalid. Validate the original name with the same
+	// conversion used by the renderer so a bad entry is skipped by the provider
+	// before it can abort template rendering.
+	_, err := helpers.DomainToPunycode(input)
 	return err == nil
 }
 
